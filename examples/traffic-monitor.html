@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="data:,">
+<title>智慧交通运行监测大屏 · echarts-bigscreen-skill 示例</title>
+<script src="https://registry.npmmirror.com/echarts/5.5.1/files/dist/echarts.min.js"></script>
+<script>
+  if (typeof echarts === 'undefined') {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"><\/script>');
+  }
+</script>
+<style>
+  :root {
+    --bg-main: #0a1a3c; --bg-panel: rgba(16, 40, 84, 0.55);
+    --border-glow: #1e5d8f; --text-title: #e6f7ff; --text-main: #c0d8f0;
+    --text-sub: #6b93b8; --accent: #00d4ff; --accent-warn: #ffb84d; --accent-danger: #ff5f5f;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #050e22; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+
+  /* ===== 1920x1080 设计稿 + 等比缩放 ===== */
+  #screen {
+    width: 1920px; height: 1080px; position: absolute; left: 50%; top: 50%;
+    transform-origin: 0 0;
+    background: radial-gradient(ellipse 65% 50% at 50% 0%, #12305e 0%, var(--bg-main) 55%, #071228 100%);
+    display: flex; flex-direction: column; padding: 0 16px 16px;
+  }
+
+  /* ===== 顶部标题栏 ===== */
+  #header { height: 72px; display: flex; align-items: center; justify-content: space-between; position: relative; }
+  #header::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent) 70%, transparent);
+    opacity: 0.55;
+  }
+  #header .side { width: 320px; color: var(--text-sub); font-size: 14px; }
+  #header .side.right { text-align: right; color: var(--text-main); font-variant-numeric: tabular-nums; }
+  #header h1 {
+    font-size: 32px; letter-spacing: 6px; color: var(--text-title); font-weight: 700;
+    text-shadow: 0 0 18px rgba(0, 212, 255, 0.55);
+  }
+
+  /* ===== 三栏布局 ===== */
+  #main { flex: 1; display: flex; gap: 16px; padding-top: 14px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  #col-left, #col-right { width: 27%; }
+  #col-center { flex: 1; }
+
+  /* ===== 卡片 ===== */
+  .panel {
+    background: var(--bg-panel); border: 1px solid var(--border-glow); border-radius: 6px;
+    position: relative; padding: 10px 12px; display: flex; flex-direction: column; min-height: 0;
+    box-shadow: inset 0 0 18px rgba(0, 212, 255, 0.06);
+  }
+  .panel::before, .panel::after, .corner-b::before, .corner-b::after {
+    content: ''; position: absolute; width: 14px; height: 14px;
+    border-color: var(--accent); border-style: solid; opacity: 0.9;
+  }
+  .panel::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .panel::after  { top: -1px; right: -1px; border-width: 2px 2px 0 0; }
+  .corner-b::before { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; }
+  .corner-b::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .panel h3 {
+    font-size: 15px; color: var(--text-title); font-weight: 600; letter-spacing: 1px;
+    padding-left: 10px; position: relative; margin-bottom: 6px; flex: none;
+  }
+  .panel h3::before {
+    content: ''; position: absolute; left: 0; top: 3px; bottom: 3px; width: 4px;
+    background: var(--accent); border-radius: 2px; box-shadow: 0 0 8px var(--accent);
+  }
+  .chart { flex: 1; min-height: 0; }
+
+  /* ===== KPI 数字翻牌 ===== */
+  #kpi { height: 106px; flex: none; flex-direction: row; align-items: stretch; }
+  .kpi-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  .kpi-item + .kpi-item::before {
+    content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1px;
+    background: linear-gradient(180deg, transparent, rgba(0, 212, 255, 0.35), transparent);
+  }
+  .kpi-num { font-size: 40px; font-weight: 700; color: var(--accent); text-shadow: 0 0 14px rgba(0, 212, 255, 0.5); font-variant-numeric: tabular-nums; }
+  .kpi-num .unit { font-size: 15px; font-weight: 400; color: var(--text-sub); margin-left: 4px; }
+  .kpi-label { font-size: 14px; color: var(--text-sub); margin-top: 4px; }
+  .kpi-item.warn .kpi-num { color: var(--accent-warn); text-shadow: 0 0 14px rgba(255, 184, 77, 0.45); }
+
+  /* ===== 中栏主视觉与轮播表 ===== */
+  #map-panel { flex: 1; }
+  #alarm-panel { height: 218px; flex: none; }
+  .scroll-table { flex: 1; overflow: hidden; position: relative; }
+  .scroll-table .thead, .scroll-table li {
+    display: grid; grid-template-columns: 64px 130px 1fr 96px; align-items: center;
+    height: 34px; font-size: 13px; padding: 0 8px;
+  }
+  .scroll-table .thead { color: var(--text-sub); border-bottom: 1px solid rgba(107, 147, 184, 0.25); font-weight: 600; }
+  .scroll-table ul { list-style: none; }
+  .scroll-table li { color: var(--text-main); }
+  .scroll-table li:nth-child(odd) { background: rgba(0, 212, 255, 0.05); }
+  .lv { display: inline-block; width: 40px; text-align: center; border-radius: 3px; font-size: 12px; padding: 2px 0; }
+  .lv-紧急 { background: rgba(255, 95, 95, 0.18); color: var(--accent-danger); border: 1px solid rgba(255, 95, 95, 0.5); }
+  .lv-一般 { background: rgba(255, 184, 77, 0.15); color: var(--accent-warn); border: 1px solid rgba(255, 184, 77, 0.45); }
+  .lv-提示 { background: rgba(0, 212, 255, 0.12); color: var(--accent); border: 1px solid rgba(0, 212, 255, 0.4); }
+  .map-fallback { flex: 1; display: none; }
+
+  /* 左右栏卡片高度分配 */
+  #col-left .panel:nth-child(1) { flex: 1.15; }
+  #col-left .panel:nth-child(2) { flex: 1; }
+  #col-left .panel:nth-child(3) { flex: 1; }
+  #col-right .panel:nth-child(1) { flex: 1; }
+  #col-right .panel:nth-child(2) { flex: 0.9; }
+  #col-right .panel:nth-child(3) { flex: 1; }
+  .gauge-row { flex: 1; display: flex; min-height: 0; }
+  .gauge-row .chart { flex: 1; }
+</style>
+</head>
+<body>
+<div id="screen">
+  <div id="header">
+    <div class="side">示例数据 · echarts-bigscreen-skill</div>
+    <h1>智慧交通运行监测大屏</h1>
+    <div class="side right" id="clock">--</div>
+  </div>
+
+  <div id="main">
+    <!-- 左栏 -->
+    <div class="col" id="col-left">
+      <div class="panel corner-b"><h3>24小时车流量趋势</h3><div class="chart" id="c-flow"></div></div>
+      <div class="panel corner-b"><h3>事故类型分布</h3><div class="chart" id="c-acc-type"></div></div>
+      <div class="panel corner-b"><h3>路口流量 TOP5</h3><div class="chart" id="c-top5"></div></div>
+    </div>
+
+    <!-- 中栏 -->
+    <div class="col" id="col-center">
+      <div class="panel corner-b" id="kpi">
+        <div class="kpi-item"><div class="kpi-num"><span data-to="286423">0</span><span class="unit">辆</span></div><div class="kpi-label">今日累计车流量</div></div>
+        <div class="kpi-item"><div class="kpi-num"><span data-to="12058">0</span><span class="unit">辆</span></div><div class="kpi-label">实时在途车辆</div></div>
+        <div class="kpi-item warn"><div class="kpi-num"><span data-to="17">0</span><span class="unit">起</span></div><div class="kpi-label">今日交通事故</div></div>
+        <div class="kpi-item"><div class="kpi-num"><span data-to="42.6" data-fixed="1">0</span><span class="unit">km/h</span></div><div class="kpi-label">主干道平均车速</div></div>
+        <div class="kpi-item"><div class="kpi-num"><span data-to="96.8" data-fixed="1">0</span><span class="unit">%</span></div><div class="kpi-label">卡口设备在线率</div></div>
+      </div>
+      <div class="panel corner-b" id="map-panel">
+        <h3>辖区交通态势一张图</h3>
+        <div class="chart" id="c-map"></div>
+        <div class="chart map-fallback" id="c-map-fallback"></div>
+      </div>
+      <div class="panel corner-b" id="alarm-panel">
+        <h3>实时警情事件</h3>
+        <div class="scroll-table">
+          <div class="thead"><span>等级</span><span>时间</span><span>事件描述</span><span>状态</span></div>
+          <ul id="alarm-list"></ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏 -->
+    <div class="col" id="col-right">
+      <div class="panel corner-b"><h3>警情接处趋势</h3><div class="chart" id="c-police"></div></div>
+      <div class="panel corner-b"><h3>前端设备运行</h3>
+        <div class="gauge-row">
+          <div class="chart" id="c-g1"></div><div class="chart" id="c-g2"></div><div class="chart" id="c-g3"></div>
+        </div>
+      </div>
+      <div class="panel corner-b"><h3>违法类型占比</h3><div class="chart" id="c-illegal"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= MOCK 数据区(对接真实接口时只改这里) ================= */
+const MOCK = {
+  // TODO: GET /api/traffic/hourly → [{hour, inCity, elevated}]
+  flowHours: ['0时','2时','4时','6时','8时','10时','12时','14时','16时','18时','20时','22时'],
+  flowCity:     [3200, 1900, 1400, 5200, 18600, 12400, 11800, 12900, 14200, 19800, 12600, 6800],
+  flowElevated: [2100, 1300,  900, 4100, 15200,  9800,  9200, 10400, 11600, 16900,  9400, 4600],
+  // TODO: GET /api/accident/types → [{name, value}]
+  accTypes: [
+    { name: '追尾碰撞', value: 38 }, { name: '侧面刮擦', value: 27 }, { name: '违规变道', value: 19 },
+    { name: '行人事故', value: 9 }, { name: '非机动车', value: 14 }, { name: '其他', value: 6 }
+  ],
+  // TODO: GET /api/junction/top → [{name, value}]
+  topJunctions: [
+    { name: '武宜路-延政路口', value: 21460 }, { name: '龙江高架北段', value: 19280 },
+    { name: '青洋路-中吴大道', value: 17650 }, { name: '晋陵路-局前街口', value: 15920 },
+    { name: '长江路-太湖路口', value: 14380 }
+  ],
+  // TODO: GET /api/police/weekly → {days, received, handledRate}
+  policeDays: ['周一','周二','周三','周四','周五','周六','周日'],
+  policeReceived: [86, 92, 78, 105, 128, 96, 74],
+  policeRate: [92, 94, 91, 88, 86, 93, 95],
+  // TODO: GET /api/device/health → {camera, radar, signal}
+  gauges: [ { name: '卡口相机', value: 96.8 }, { name: '雷达检测', value: 93.2 }, { name: '信号机', value: 98.4 } ],
+  // TODO: GET /api/illegal/types
+  illegalTypes: [
+    { name: '超速行驶', value: 342 }, { name: '违法停车', value: 286 }, { name: '闯红灯', value: 154 },
+    { name: '不礼让行人', value: 118 }, { name: '违法变道', value: 96 }
+  ],
+  // TODO: WebSocket /ws/alarm 实时推送
+  alarms: [
+    { level: '紧急', time: '14:52:08', text: '龙江高架南向北 K12+300 两车追尾,占用超车道', status: '处置中' },
+    { level: '一般', time: '14:47:31', text: '武宜路-延政路口 信号机通信中断', status: '已派单' },
+    { level: '提示', time: '14:40:12', text: '中吴大道东段 车流量达到饱和阈值 85%', status: '监控中' },
+    { level: '紧急', time: '14:33:56', text: '青洋高架匝道口 货车抛锚,应急车道被占', status: '处置中' },
+    { level: '一般', time: '14:21:44', text: '晋陵路地面段 卡口相机 CZ-0412 离线', status: '已派单' },
+    { level: '提示', time: '14:15:02', text: '太湖路隧道 能见度传感器数值波动', status: '监控中' },
+    { level: '一般', time: '14:02:37', text: '长江路快速路 违停抓拍设备存储告警', status: '已恢复' },
+    { level: '提示', time: '13:58:19', text: '延政大道西段 早高峰模型预测拥堵指数 2.1', status: '监控中' }
+  ],
+  // 地图事故/拥堵点位 [lng, lat, 强度]  TODO: GET /api/map/points
+  mapPoints: [
+    [119.95, 31.78, 95], [119.93, 31.75, 80], [119.97, 31.81, 65],
+    [119.90, 31.77, 55], [119.94, 31.70, 70], [119.57, 31.74, 40], [119.48, 31.42, 35]
+  ]
+};
+/* ======================================================================= */
+
+const COLORS = ['#00d4ff', '#3a7bd5', '#00f2a9', '#ffb84d', '#8f7bff', '#ff7f9e'];
+// 工厂函数:每次返回全新嵌套对象,避免多个图表共享同一引用
+function axisStyle(overrides) {
+  return Object.assign({
+    axisLine: { lineStyle: { color: 'rgba(107,147,184,0.35)' } },
+    axisTick: { show: false },
+    axisLabel: { color: '#6b93b8', fontSize: 12 },
+    splitLine: { lineStyle: { color: 'rgba(107,147,184,0.12)' } }
+  }, overrides);
+}
+const TOOLTIP = {
+  backgroundColor: 'rgba(10,26,60,0.92)', borderColor: 'rgba(0,212,255,0.4)',
+  textStyle: { color: '#e6f7ff', fontSize: 12 }
+};
+const LEGEND = { textStyle: { color: '#6b93b8', fontSize: 12 }, itemWidth: 14, itemHeight: 8, top: 0, right: 0 };
+
+/* ===== 等比缩放(1920×1080 设计稿) ===== */
+function fitScreen() {
+  const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  document.getElementById('screen').style.transform =
+    'scale(' + scale + ') translate(-50%, -50%)';
+}
+window.addEventListener('resize', fitScreen);
+fitScreen();
+
+/* ===== 实时时钟 ===== */
+function pad(n) { return n < 10 ? '0' + n : '' + n; }
+function tick() {
+  const d = new Date();
+  const week = ['日','一','二','三','四','五','六'][d.getDay()];
+  document.getElementById('clock').textContent =
+    d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+    '  星期' + week + '  ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+}
+setInterval(() => { if (!document.hidden) tick(); }, 1000); tick();
+
+/* ===== KPI 数字滚动 ===== */
+document.querySelectorAll('.kpi-num span[data-to]').forEach(el => {
+  const target = parseFloat(el.getAttribute('data-to'));
+  const fixed = parseInt(el.getAttribute('data-fixed') || '0', 10);
+  const t0 = performance.now(), dur = 1400;
+  function step(t) {
+    const p = Math.min((t - t0) / dur, 1);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = (target * eased).toFixed(fixed).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    if (p < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+});
+
+function make(id, option) {
+  const chart = echarts.init(document.getElementById(id));
+  chart.setOption(option);
+  return chart;
+}
+
+/* 1. 24小时车流量趋势(双流光折线) */
+make('c-flow', {
+  tooltip: Object.assign({ trigger: 'axis' }, TOOLTIP),
+  legend: LEGEND,
+  grid: { top: 32, left: 8, right: 14, bottom: 4, containLabel: true },
+  xAxis: axisStyle({ type: 'category', boundaryGap: false, data: MOCK.flowHours }),
+  yAxis: axisStyle({ type: 'value', name: '辆', nameTextStyle: { color: '#6b93b8' } }),
+  series: [
+    { name: '地面道路', type: 'line', smooth: true, symbol: 'none',
+      lineStyle: { width: 2.5, color: '#00d4ff', shadowColor: 'rgba(0,212,255,0.6)', shadowBlur: 12 },
+      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: 'rgba(0,212,255,0.30)' }, { offset: 1, color: 'rgba(0,212,255,0.02)' }]) },
+      data: MOCK.flowCity },
+    { name: '高架快速路', type: 'line', smooth: true, symbol: 'none',
+      lineStyle: { width: 2, color: '#00f2a9' },
+      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: 'rgba(0,242,169,0.18)' }, { offset: 1, color: 'rgba(0,242,169,0.02)' }]) },
+      data: MOCK.flowElevated }
+  ]
+});
+
+/* 2. 事故类型分布(玫瑰图 + 轮播高亮) */
+const accChart = make('c-acc-type', {
+  tooltip: Object.assign({ trigger: 'item', formatter: '{b}: {c} 起 ({d}%)' }, TOOLTIP),
+  series: [{
+    type: 'pie', roseType: 'radius', radius: ['16%', '72%'], center: ['50%', '54%'],
+    label: { color: '#c0d8f0', fontSize: 12 },
+    labelLine: { length: 8, length2: 6, lineStyle: { color: 'rgba(107,147,184,0.4)' } },
+    itemStyle: { borderColor: '#0a1a3c', borderWidth: 2 },
+    color: COLORS,
+    data: MOCK.accTypes
+  }]
+});
+let accCur = 0;
+setInterval(() => {
+  if (document.hidden) return;
+  accChart.dispatchAction({ type: 'downplay', seriesIndex: 0 });
+  accChart.dispatchAction({ type: 'highlight', seriesIndex: 0, dataIndex: accCur });
+  accCur = (accCur + 1) % MOCK.accTypes.length;
+}, 2400);
+
+/* 3. 路口流量 TOP5(横向渐变条形) */
+make('c-top5', {
+  tooltip: Object.assign({ trigger: 'axis', axisPointer: { type: 'shadow' } }, TOOLTIP),
+  grid: { top: 8, left: 8, right: 46, bottom: 0, containLabel: true },
+  xAxis: axisStyle({ type: 'value', splitLine: { show: false }, axisLabel: { show: false }, axisLine: { show: false } }),
+  yAxis: axisStyle({ type: 'category', inverse: true, data: MOCK.topJunctions.map(d => d.name),
+    axisLabel: { color: '#c0d8f0', fontSize: 12 } }),
+  series: [{
+    type: 'bar', barWidth: 10,
+    label: { show: true, position: 'right', color: '#00d4ff', fontWeight: 600, fontSize: 12,
+      formatter: p => (p.value / 10000).toFixed(1) + '万' },
+    itemStyle: { borderRadius: 5, color: new echarts.graphic.LinearGradient(1, 0, 0, 0, [
+      { offset: 0, color: '#00d4ff' }, { offset: 1, color: 'rgba(0,212,255,0.06)' }]) },
+    data: MOCK.topJunctions.map(d => d.value)
+  }]
+});
+
+/* 4. 辖区地图(阿里 DataV GeoAtlas · 常州 320400;失败降级为主干道车速图) */
+fetch('https://geo.datav.aliyun.com/areas_v3/bound/320400_full.json')
+  .then(r => r.json())
+  .then(geo => {
+    echarts.registerMap('city', geo);
+    make('c-map', {
+      tooltip: Object.assign({ trigger: 'item' }, TOOLTIP),
+      geo: {
+        map: 'city', roam: false, zoom: 1.15, top: 24, bottom: 16,
+        itemStyle: { areaColor: 'rgba(16,60,120,0.5)', borderColor: '#00d4ff', borderWidth: 1,
+          shadowColor: 'rgba(0,212,255,0.35)', shadowBlur: 14 },
+        emphasis: { itemStyle: { areaColor: 'rgba(0,212,255,0.30)' }, label: { color: '#fff' } },
+        label: { show: true, color: '#6b93b8', fontSize: 12 }
+      },
+      series: [{
+        name: '事件点位', type: 'effectScatter', coordinateSystem: 'geo',
+        rippleEffect: { brushType: 'stroke', scale: 3.5 },
+        itemStyle: { color: '#ffb84d', shadowColor: '#ffb84d', shadowBlur: 8 },
+        symbolSize: v => 6 + v[2] / 20,
+        tooltip: { formatter: p => '事件热度:' + p.value[2] },
+        data: MOCK.mapPoints
+      }]
+    });
+  })
+  .catch(() => {
+    // 离线/内网降级:主干道车速对比
+    document.getElementById('c-map').style.display = 'none';
+    const fb = document.getElementById('c-map-fallback');
+    fb.style.display = 'block';
+    make('c-map-fallback', {
+      tooltip: Object.assign({ trigger: 'axis' }, TOOLTIP),
+      legend: LEGEND,
+      grid: { top: 36, left: 10, right: 16, bottom: 6, containLabel: true },
+      xAxis: axisStyle({ type: 'category', boundaryGap: false, data: MOCK.flowHours }),
+      yAxis: axisStyle({ type: 'value', name: 'km/h', nameTextStyle: { color: '#6b93b8' } }),
+      series: ['龙江高架', '中吴大道', '青洋路'].map((name, i) => ({
+        name: name, type: 'line', smooth: true, symbol: 'none',
+        lineStyle: { width: 2.2, color: COLORS[i] },
+        data: MOCK.flowCity.map(v => Math.round(60 - v / 500 + i * 4))
+      }))
+    });
+  });
+
+/* 5. 实时警情轮播表(无缝滚动) */
+(function () {
+  const ul = document.getElementById('alarm-list');
+  // 对接真实接口/WebSocket 时必须保留转义,防止后端数据注入 HTML(XSS)
+  const esc = s => String(s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const row = a =>
+    '<li><span><span class="lv lv-' + esc(a.level) + '">' + esc(a.level) + '</span></span>' +
+    '<span>' + esc(a.time) + '</span><span>' + esc(a.text) + '</span><span>' + esc(a.status) + '</span></li>';
+  ul.innerHTML = MOCK.alarms.map(row).join('') + MOCK.alarms.map(row).join('');
+  let y = 0;
+  setInterval(() => {
+    if (document.hidden || !ul.scrollHeight) return;  // 防后台空转 + 防首帧未布局时除 0
+    y = (y + 0.6) % (ul.scrollHeight / 2);
+    ul.style.transform = 'translateY(-' + y + 'px)';
+  }, 30);
+})();
+
+/* 6. 警情接处趋势(双轴柱线) */
+make('c-police', {
+  tooltip: Object.assign({ trigger: 'axis' }, TOOLTIP),
+  legend: LEGEND,
+  grid: { top: 34, left: 8, right: 12, bottom: 2, containLabel: true },
+  xAxis: axisStyle({ type: 'category', data: MOCK.policeDays }),
+  yAxis: [
+    axisStyle({ type: 'value', name: '起', nameTextStyle: { color: '#6b93b8' } }),
+    axisStyle({ type: 'value', min: 60, max: 100, splitLine: { show: false }, axisLabel: { color: '#6b93b8', formatter: '{value}%' } })
+  ],
+  series: [
+    { name: '接警量', type: 'bar', barWidth: 10,
+      itemStyle: { borderRadius: [5, 5, 0, 0], color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: '#00d4ff' }, { offset: 1, color: 'rgba(0,212,255,0.08)' }]) },
+      data: MOCK.policeReceived },
+    { name: '处置率', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'circle', symbolSize: 6,
+      lineStyle: { width: 2, color: '#ffb84d' }, itemStyle: { color: '#ffb84d' },
+      data: MOCK.policeRate }
+  ]
+});
+
+/* 7. 设备在线率(三联迷你仪表盘) */
+MOCK.gauges.forEach((g, i) => {
+  make('c-g' + (i + 1), {
+    series: [{
+      type: 'gauge', startAngle: 210, endAngle: -30, min: 0, max: 100, radius: '92%', center: ['50%', '58%'],
+      progress: { show: true, width: 8, itemStyle: { color: COLORS[i] } },
+      axisLine: { lineStyle: { width: 8, color: [[1, 'rgba(107,147,184,0.15)']] } },
+      axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
+      pointer: { show: false }, anchor: { show: false },
+      detail: { fontSize: 20, color: COLORS[i], fontWeight: 700, formatter: '{value}%', offsetCenter: [0, 4] },
+      title: { show: true, offsetCenter: [0, '78%'], color: '#6b93b8', fontSize: 12 },
+      data: [{ value: g.value, name: g.name }]
+    }]
+  });
+});
+
+/* 8. 违法类型占比(环形) */
+make('c-illegal', {
+  tooltip: Object.assign({ trigger: 'item', formatter: '{b}: {c} 起 ({d}%)' }, TOOLTIP),
+  legend: { orient: 'vertical', right: 4, top: 'middle', textStyle: { color: '#c0d8f0', fontSize: 12 }, itemWidth: 12, itemHeight: 8 },
+  series: [{
+    type: 'pie', radius: ['50%', '72%'], center: ['36%', '52%'],
+    label: { show: false },
+    itemStyle: { borderColor: '#0a1a3c', borderWidth: 2 },
+    color: COLORS,
+    data: MOCK.illegalTypes
+  }]
+});
+</script>
+</body>
+</html>
